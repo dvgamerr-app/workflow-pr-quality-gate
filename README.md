@@ -34,19 +34,19 @@ permissions:
 
 jobs:
   linter:
-    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-linter.yml@v1
+    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-linter.yml@v1.0.2
     with:
       runtime: bun            # bun | node
       runtime_version: '1.3.14'
 
   quality:
-    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-quality.yml@v1
+    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-quality.yml@v1.0.2
     with:
       runtime: bun
       runtime_version: '1.3.14'
 
   tester:
-    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-tester.yml@v1
+    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-tester.yml@v1.0.2
     with:
       runtime: bun
       runtime_version: '1.3.14'
@@ -54,7 +54,7 @@ jobs:
   report:
     needs: [linter, quality, tester]
     if: always()   # ต้องรันแม้ stage ก่อนหน้า fail ไปแล้ว ไม่งั้น comment จะไม่ขึ้น
-    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-report.yml@v1
+    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-report.yml@v1.0.2
     with:
       linter_checks: ${{ needs.linter.outputs.checks }}
       quality_checks: ${{ needs.quality.outputs.checks }}
@@ -70,13 +70,13 @@ Go ไม่มี `package.json`/script runner ให้เรียก จึ�
 ```yaml
 jobs:
   quality:
-    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-quality.yml@v1
+    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-quality.yml@v1.0.2
     with:
       runtime: go
       runner: ubuntu-latest     # ไม่ใส่ = ใช้ ubuntu-latest (GitHub-hosted)
 
   tester:
-    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-tester.yml@v1
+    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-tester.yml@v1.0.2
     with:
       runtime: go
       runner: ubuntu-latest
@@ -84,7 +84,7 @@ jobs:
   report:
     needs: [quality, tester]
     if: always()
-    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-report.yml@v1
+    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-report.yml@v1.0.2
     with:
       quality_checks: ${{ needs.quality.outputs.checks }}
       tester_checks: ${{ needs.tester.outputs.checks }}
@@ -102,21 +102,21 @@ Python รองรับ package manager สองแบบผ่าน `python
 ```yaml
 jobs:
   linter:
-    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-linter.yml@v1
+    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-linter.yml@v1.0.2
     with:
       runtime: python
       runtime_version: '3.12'
       python_package_manager: uv
 
   quality:
-    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-quality.yml@v1
+    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-quality.yml@v1.0.2
     with:
       runtime: python
       runtime_version: '3.12'
       python_package_manager: uv
 
   tester:
-    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-tester.yml@v1
+    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-tester.yml@v1.0.2
     with:
       runtime: python
       runtime_version: '3.12'
@@ -125,7 +125,7 @@ jobs:
   report:
     needs: [linter, quality, tester]
     if: always()
-    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-report.yml@v1
+    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-report.yml@v1.0.2
     with:
       linter_checks: ${{ needs.linter.outputs.checks }}
       quality_checks: ${{ needs.quality.outputs.checks }}
@@ -145,14 +145,14 @@ Python defaults:
 ```yaml
 jobs:
   quality:
-    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-quality.yml@v1
+    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-quality.yml@v1.0.2
     with:
       runtime: bun
 
   report:
     needs: [quality]
     if: always()
-    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-report.yml@v1
+    uses: dvgamerr-app/workflow-pr-quality-gate/.github/workflows/pr-report.yml@v1.0.2
     with:
       quality_checks: ${{ needs.quality.outputs.checks }}
 ```
@@ -162,7 +162,7 @@ jobs:
 ### เรียกใช้ action เดี่ยวๆ
 
 ```yaml
-uses: dvgamerr-app/workflow-pr-quality-gate/.github/actions/run-check@v1
+uses: dvgamerr-app/workflow-pr-quality-gate/.github/actions/run-check@v1.0.2
 ```
 
 หรือถ้าเรียกจาก repo นี้โดยตรง:
