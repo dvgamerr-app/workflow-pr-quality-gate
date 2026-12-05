@@ -23,6 +23,7 @@ jobs:
     name: Quality
     uses: ./.github/workflows/pr-quality.yml
     with:
+      qlty_scan_scope: all
       install_command: ":"
       sarif_upload: false
 
