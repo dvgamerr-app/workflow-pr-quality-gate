@@ -46,7 +46,7 @@ jobs:
   report:
     name: Report
     needs: [qlty, tester]
-    if: ${{ always() }}
+    if: ${{ always() && github.event_name == 'pull_request' }}
     uses: ./.github/workflows/pr-report.yml
     with:
       quality_checks: ${{ needs.qlty.outputs.checks }}
