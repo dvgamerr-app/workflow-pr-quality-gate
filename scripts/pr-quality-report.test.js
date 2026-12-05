@@ -190,9 +190,11 @@ describe("buildReport", () => {
     });
 
     expect(report).toContain("| Check | Status | Result |");
-    expect(report).toContain("| Lint | ✅ Passed | ✖ 0 problems (0 errors, 0 warnings) |");
-    expect(report).toContain(`| Custom \\| check | ✅ Passed | ${RESULT_FALLBACK} |`);
-    expect(report).toContain("| Tests | ❌ Failed | Tests: 1 failed, 3 passed, 4 total |");
+    expect(report).toContain("$ quality-gate status");
+    expect(report).toContain("┌" + "─".repeat(54) + "┐");
+    expect(report).toContain("| \`Lint\` | \`PASS\` | ✖ 0 problems (0 errors, 0 warnings) |");
+    expect(report).toContain(`| \`Custom \\| check\` | \`PASS\` | ${RESULT_FALLBACK} |`);
+    expect(report).toContain("| \`Tests\` | \`FAIL\` | Tests: 1 failed, 3 passed, 4 total |");
     expect(report).toContain("<summary>✅ — Custom | check details</summary>");
     expect(report).toContain("<summary>❌ — Tests details</summary>");
     expect(report).toContain("**Tests:** Fix the failing tests.");
@@ -216,10 +218,10 @@ describe("buildReport", () => {
       ],
     });
 
-    expect(report).toContain("# Quality — Passed with warnings ⚠️");
+    expect(report).toContain("│   WARN");
     expect(report).toContain("> [!WARNING]");
-    expect(report).toContain("| Tests | ⚠️ Warning | No tests were found. Add tests so changes can be verified. |");
-    expect(report).toContain("| Coverage | ⚠️ Warning | No coverage report was produced. |");
+    expect(report).toContain("| \`Tests\` | \`WARN\` | No tests were found. Add tests so changes can be verified. |");
+    expect(report).toContain("| \`Coverage\` | \`WARN\` | No coverage report was produced. |");
     expect(report).toContain("## Warnings (not blocking)");
     expect(report).toContain("<summary>⚠️ — Tests details</summary>");
     expect(report).not.toContain("Required fixes");
@@ -237,7 +239,7 @@ describe("buildReport", () => {
       ],
     });
 
-    expect(report).toContain("# Quality — Failed ❌");
+    expect(report).toContain("│   FAIL");
     expect(report).toContain("Merge is currently blocked");
     expect(report).toContain("**Qlty check:** Resolve every finding.");
   });
@@ -282,6 +284,6 @@ describe("run", () => {
     });
 
     expect(update.comment_id).toBe(42);
-    expect(update.body).toContain("| Qlty check | ✅ Passed | ✔ No issues |");
+    expect(update.body).toContain("| \`Qlty check\` | \`PASS\` | ✔ No issues |");
   });
 });

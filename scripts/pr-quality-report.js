@@ -20,10 +20,10 @@ function icon(outcome) {
 }
 
 function label(outcome) {
-  if (outcome === "success") return "Passed";
-  if (outcome === "warning") return "Warning";
-  if (outcome === "skipped") return "Skipped";
-  return "Failed";
+  if (outcome === "success") return "PASS";
+  if (outcome === "warning") return "WARN";
+  if (outcome === "skipped") return "SKIP";
+  return "FAIL";
 }
 
 function safeCodeBlock(value) {
@@ -46,10 +46,10 @@ function buildReport({ checks, marker, title, context }) {
   const rows = summaries
     .map(({ check, result }) => {
       const text = check.outcome === "warning" && check.warn ? check.warn : result.text;
-      return `| ${tableCell(check.name)} | ${icon(check.outcome)} ${label(check.outcome)} | ${tableCell(text)} |`;
+      return `| \`${tableCell(check.name)}\` | \`${label(check.outcome)}\` | ${tableCell(text)} |`;
     })
     .join("\n");
-  const summarySection = `## Check summary\n\n| Check | Status | Result |\n| --- | --- | --- |\n${rows}`;
+  const summarySection = `### checks --summary\n\n| Check | Status | Result |\n| --- | --- | --- |\n${rows}`;
   const fixesSection = failed.some((check) => check.fix)
     ? `\n\n## Required fixes\n\n${failed
         .filter((check) => check.fix)
@@ -78,12 +78,32 @@ function buildReport({ checks, marker, title, context }) {
     : warnings.length
       ? `> [!WARNING]\n> **Merge is allowed, but ${warnings.length} ${warnings.length === 1 ? "check needs" : "checks need"} attention.**\n> ${passedCount} of ${checks.length} quality checks passed, ${warnings.length} with warnings.`
       : `> [!TIP]\n> **All required quality checks passed.**\n> ${passedCount} of ${checks.length} quality checks passed.`;
-  const status = !passed ? "Failed ❌" : warnings.length ? "Passed with warnings ⚠️" : "Passed ✅";
 
   const sha = context.payload?.pull_request?.head?.sha || context.sha || "unknown";
-  const terminal = `\`\`\`console\n$ quality-gate --commit ${sha.slice(0, 7)}\n> ${passed ? "PASS" : "FAIL"}  ${passedCount}/${checks.length} checks passed\n\`\`\``;
+  const state = !passed ? "FAIL" : warnings.length ? "WARN" : "PASS";
+  const width = 20;
+  const filled = checks.length ? Math.round((passedCount / checks.length) * width) : 0;
+  const progress = "█".repeat(filled) + "░".repeat(width - filled);
+  const panelLines = [
+    "PR QUALITY GATE",
+    "",
+    `  ${state}    ${progress}  ${passedCount}/${checks.length}`,
+    "",
+    `  commit   ${sha.slice(0, 7)}`,
+    `  passed   ${passedCount}    warnings ${warnings.length}    failed ${failed.length}`,
+  ];
+  const panel = [
+    "$ quality-gate status",
+    "",
+    "┌" + "─".repeat(54) + "┐",
+    ...panelLines.map((line) => "│ " + line.padEnd(52) + " │"),
+    "└" + "─".repeat(54) + "┘",
+  ].join("\n");
+  const attention = !passed || warnings.length ? `\n\n${callout}` : "";
+  const commitUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/commit/${sha}`;
 
-  return `${marker}\n# ${title} — ${status}\n\n${terminal}\n\n${callout}\n\n${summarySection}${fixesSection}${warningsSection}${detailsSection}\n\n[Open full workflow run](${workflowUrl})`;
+  return `${marker}\n### ⌘ ${title}\n\n\`\`\`text\n${panel}\n\`\`\`${attention}\n\n${summarySection}${fixesSection}${warningsSection}${detailsSection}\n\n---\n[\`↗ workflow logs\`](${workflowUrl}) · [\`git show ${sha.slice(0, 7)}\`](${commitUrl})`;
+
 }
 
 async function run({ github, context, env = process.env }) {
