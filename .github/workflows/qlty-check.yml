@@ -4,6 +4,7 @@ name: PR Quality Gate
 
 on:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -26,7 +27,7 @@ jobs:
       sarif_upload: false
 
   tester:
-    name: Tester action
+    name: Workflow tests
     runs-on: ubuntu-latest
     outputs:
       checks: ${{ steps.tester.outputs.checks }}
@@ -38,7 +39,7 @@ jobs:
         with:
           install-command: ":"
           test-command: bun test
-          coverage-command: "printf 'All files | 100 | 100 | 100 | 100 |\\n'"
+          coverage-command: bun test --coverage
           upload-coverage: "false"
 
   report:
