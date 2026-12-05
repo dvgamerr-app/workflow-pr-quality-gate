@@ -29,6 +29,9 @@ jobs:
 
   tester:
     name: Workflow tests
+    permissions:
+      contents: read
+      checks: write
     runs-on: ubuntu-latest
     outputs:
       checks: ${{ steps.tester.outputs.checks }}
@@ -39,9 +42,22 @@ jobs:
         uses: dvgamerr-app/workflow-pr-quality-gate/.github/actions/pr-tester@v1
         with:
           install-command: ":"
-          test-command: bun test
+          test-command: bun test --reporter=junit --reporter-outfile=unit-results.xml
           coverage-command: bun test --coverage
           upload-coverage: "false"
+
+      - name: Publish workflow test results
+        if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && github.actor != 'dependabot[bot]' }}
+        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a
+        with:
+          name: Workflow Tests
+          path: unit-results.xml
+          reporter: java-junit
+          use-actions-summary: false
+          list-suites: failed
+          list-tests: failed
+          fail-on-error: true
+          fail-on-empty: true
 
   report:
     name: Report
