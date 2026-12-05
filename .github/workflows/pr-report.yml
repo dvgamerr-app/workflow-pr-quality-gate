@@ -65,7 +65,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Comment quality report on PR
-        uses: dvgamerr-app/workflow-pr-quality-gate/.github/actions/pr-quality-report@fab49c7c088956736d9e226e0293415e661832ef
+        uses: dvgamerr-app/workflow-pr-quality-gate/.github/actions/pr-quality-report@19f9dddcb16c373c6d9cccfe33f090dd640c1c5e
         with:
           checks: ${{ steps.checks.outputs.json }}
           title: ${{ inputs.title }}
