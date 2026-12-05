@@ -1,0 +1,109 @@
+name: PR Tester
+
+on:
+  workflow_call:
+    inputs:
+      runtime:
+        description: 'Runtime to set up: bun | node | go | python'
+        required: false
+        type: string
+        default: 'bun'
+      runtime_version:
+        description: 'Runtime version to install; defaults to a pinned version per runtime when empty (Go instead reads go.mod)'
+        required: false
+        type: string
+        default: ''
+      package_manager:
+        description: 'Package manager to use when runtime is node: npm | yarn | pnpm'
+        required: false
+        type: string
+        default: 'npm'
+      python_package_manager:
+        description: 'Python package manager: auto | uv | pip'
+        required: false
+        type: string
+        default: 'auto'
+      install_command:
+        description: 'Override the dependency install command'
+        required: false
+        type: string
+        default: ''
+      test_command:
+        description: 'Override the test command'
+        required: false
+        type: string
+        default: ''
+      coverage_command:
+        description: 'Override the coverage command'
+        required: false
+        type: string
+        default: ''
+      coverage_path:
+        description: 'Path to upload as the coverage artifact'
+        required: false
+        type: string
+        default: ''
+      prepare_command:
+        description: 'Optional project-specific setup command'
+        required: false
+        type: string
+        default: ''
+      cleanup_command:
+        description: 'Optional cleanup command that always runs at the end of the job'
+        required: false
+        type: string
+        default: ''
+      checkout_submodules:
+        description: 'Whether checkout should fetch Git submodules'
+        required: false
+        type: boolean
+        default: false
+      runner:
+        description: 'runs-on label/group for the job, e.g. a self-hosted runner'
+        required: false
+        type: string
+        default: 'ubuntu-latest'
+    secrets:
+      checkout_token:
+        description: 'Optional token for private submodules; defaults to github.token'
+        required: false
+    outputs:
+      checks:
+        description: 'JSON array of this workflow''s check results, for pr-report.yml to aggregate'
+        value: ${{ jobs.test.outputs.checks }}
+      result:
+        description: 'Job result: pass | fail'
+        value: ${{ jobs.test.outputs.result }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-tester-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests and coverage
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 30
+    outputs:
+      checks: ${{ steps.tester.outputs.checks }}
+      result: ${{ steps.tester.outputs.result }}
+    steps:
+      - name: Run PR tester
+        id: tester
+        uses: dvgamerr-app/workflow-pr-quality-gate/.github/actions/pr-tester@v1
+        with:
+          runtime: ${{ inputs.runtime }}
+          runtime-version: ${{ inputs.runtime_version }}
+          package-manager: ${{ inputs.package_manager }}
+          python-package-manager: ${{ inputs.python_package_manager }}
+          install-command: ${{ inputs.install_command }}
+          test-command: ${{ inputs.test_command }}
+          coverage-command: ${{ inputs.coverage_command }}
+          coverage-path: ${{ inputs.coverage_path }}
+          prepare-command: ${{ inputs.prepare_command }}
+          cleanup-command: ${{ inputs.cleanup_command }}
+          checkout-submodules: ${{ inputs.checkout_submodules }}
+          checkout-token: ${{ secrets.checkout_token || github.token }}

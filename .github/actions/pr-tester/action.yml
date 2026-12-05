@@ -1,0 +1,212 @@
+name: PR Tester
+description: Runs tests and coverage inside a caller-owned job and exposes checks for pr-report.
+
+inputs:
+  runtime:
+    description: Runtime to set up (bun, node, go, or python)
+    required: false
+    default: bun
+  runtime-version:
+    description: Runtime version; Go reads go.mod when empty
+    required: false
+    default: ""
+  package-manager:
+    description: Node.js package manager (npm, yarn, or pnpm)
+    required: false
+    default: npm
+  python-package-manager:
+    description: Python package manager (auto, uv, or pip)
+    required: false
+    default: auto
+  install-command:
+    description: Dependency installation command override
+    required: false
+    default: ""
+  test-command:
+    description: Test command override
+    required: false
+    default: ""
+  coverage-command:
+    description: Coverage command override
+    required: false
+    default: ""
+  coverage-path:
+    description: Coverage artifact path override
+    required: false
+    default: ""
+  upload-coverage:
+    description: Upload the coverage artifact
+    required: false
+    default: "true"
+  coverage-artifact-name:
+    description: Coverage artifact name override
+    required: false
+    default: ""
+  prepare-command:
+    description: Optional project-specific setup command
+    required: false
+    default: ""
+  cleanup-command:
+    description: Optional cleanup command that always runs
+    required: false
+    default: ""
+  checkout-submodules:
+    description: Whether checkout should fetch Git submodules
+    required: false
+    default: "false"
+  checkout-token:
+    description: Optional token for private submodules; defaults to github.token
+    required: false
+    default: ""
+
+outputs:
+  checks:
+    description: JSON array of test and coverage checks for pr-report
+    value: ${{ steps.checks.outputs.json }}
+  result:
+    description: Test gate result (pass or fail)
+    value: ${{ steps.set-result.outputs.result }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check out repository
+      uses: actions/checkout@v6
+      with:
+        persist-credentials: false
+        submodules: ${{ inputs.checkout-submodules }}
+        token: ${{ inputs.checkout-token || github.token }}
+
+    - name: Resolve configuration
+      id: config
+      uses: dvgamerr-app/workflow-pr-quality-gate/.github/actions/resolve-runtime-config@v1
+      with:
+        mode: tester
+        runtime: ${{ inputs.runtime }}
+        package-manager: ${{ inputs.package-manager }}
+        python-package-manager: ${{ inputs.python-package-manager }}
+        install-command: ${{ inputs.install-command }}
+        test-command: ${{ inputs.test-command }}
+        coverage-command: ${{ inputs.coverage-command }}
+        coverage-path: ${{ inputs.coverage-path }}
+
+    - name: Set up Bun
+      if: ${{ inputs.runtime == 'bun' }}
+      uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: ${{ inputs.runtime-version || '1.3.14' }}
+
+    - name: Set up Node.js
+      if: ${{ inputs.runtime == 'node' }}
+      uses: actions/setup-node@v5
+      with:
+        node-version: ${{ inputs.runtime-version || '20' }}
+        cache: ${{ inputs.package-manager }}
+
+    - name: Set up Go from go.mod
+      if: ${{ inputs.runtime == 'go' && inputs.runtime-version == '' }}
+      uses: actions/setup-go@v6
+      with:
+        go-version-file: go.mod
+
+    - name: Set up pinned Go version
+      if: ${{ inputs.runtime == 'go' && inputs.runtime-version != '' }}
+      uses: actions/setup-go@v6
+      with:
+        go-version: ${{ inputs.runtime-version }}
+
+    - name: Set up Python
+      if: ${{ inputs.runtime == 'python' }}
+      uses: actions/setup-python@v6
+      with:
+        python-version: ${{ inputs.runtime-version || '3.12' }}
+
+    - name: Set up uv
+      if: ${{ inputs.runtime == 'python' && steps.config.outputs.python_package_manager == 'uv' }}
+      uses: astral-sh/setup-uv@v6
+      with:
+        enable-cache: true
+
+    - name: Prepare environment
+      if: ${{ inputs.prepare-command != '' }}
+      shell: bash
+      env:
+        PREPARE_COMMAND: ${{ inputs.prepare-command }}
+      run: eval "$PREPARE_COMMAND"
+
+    - name: Install dependencies
+      shell: bash
+      env:
+        INSTALL_COMMAND: ${{ steps.config.outputs.install }}
+      run: eval "$INSTALL_COMMAND"
+
+    - name: Run tests
+      id: test
+      if: ${{ !cancelled() }}
+      continue-on-error: true
+      shell: bash
+      env:
+        CHECK_NAME: Tests
+        CHECK_COMMAND: ${{ steps.config.outputs.test }}
+        OUTPUT_FILE: test-check.txt
+      run: bash "$GITHUB_ACTION_PATH/../../../scripts/run-check.sh"
+
+    - name: Run test coverage
+      id: coverage
+      if: ${{ !cancelled() }}
+      continue-on-error: true
+      shell: bash
+      env:
+        CHECK_NAME: Test coverage
+        CHECK_COMMAND: ${{ steps.config.outputs.coverage }}
+        OUTPUT_FILE: coverage-summary.txt
+        WRITE_SUMMARY: "true"
+        SUMMARY_PATTERN: 'Coverage report from|^-+\||^-+ coverage:|^Name[[:space:]]+Stmts'
+      run: bash "$GITHUB_ACTION_PATH/../../../scripts/run-check.sh"
+
+    - name: Upload coverage report
+      if: ${{ !cancelled() && inputs.upload-coverage == 'true' }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.coverage-artifact-name || format('coverage-{0}', github.event.pull_request.number || github.run_id) }}
+        path: ${{ steps.config.outputs.coverage_path }}
+        if-no-files-found: warn
+        retention-days: 7
+
+    - name: Build checks summary
+      id: checks
+      if: ${{ always() }}
+      shell: bash
+      env:
+        CHECKS_MODE: tester
+        TEST_OUTCOME: ${{ steps.test.outcome }}
+        COVERAGE_OUTCOME: ${{ steps.coverage.outcome }}
+      run: bash "$GITHUB_ACTION_PATH/../../../scripts/build-checks.sh"
+
+    - name: Enforce PR quality gate
+      id: gate
+      if: ${{ always() }}
+      shell: bash
+      env:
+        CHECKS_JSON: ${{ steps.checks.outputs.json }}
+      run: bash "$GITHUB_ACTION_PATH/../../../scripts/enforce-quality-gate.sh"
+
+    - name: Clean up environment
+      if: ${{ always() && inputs.cleanup-command != '' }}
+      shell: bash
+      env:
+        CLEANUP_COMMAND: ${{ inputs.cleanup-command }}
+      run: eval "$CLEANUP_COMMAND"
+
+    - name: Set result
+      id: set-result
+      if: ${{ always() }}
+      shell: bash
+      env:
+        GATE_OUTCOME: ${{ steps.gate.outcome }}
+      run: |
+        if [[ "$GATE_OUTCOME" == "success" ]]; then
+          echo "result=pass" >> "$GITHUB_OUTPUT"
+        else
+          echo "result=fail" >> "$GITHUB_OUTPUT"
+        fi

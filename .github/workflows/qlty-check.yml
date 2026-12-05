@@ -1,0 +1,51 @@
+# GitHub does not allow env expressions in a workflow name; keep this in sync
+# with QUALITY_GATE_NAME below when renaming the gate.
+name: PR Quality Gate
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+  security-events: write
+
+env:
+  QUALITY_GATE_NAME: PR Quality Gate
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  qlty:
+    name: Quality
+    uses: ./.github/workflows/pr-quality.yml
+    with:
+      install_command: ":"
+      sarif_upload: false
+
+  tester:
+    name: Tester action
+    runs-on: ubuntu-latest
+    outputs:
+      checks: ${{ steps.tester.outputs.checks }}
+      result: ${{ steps.tester.outputs.result }}
+    steps:
+      - name: Exercise reusable tester action
+        id: tester
+        uses: dvgamerr-app/workflow-pr-quality-gate/.github/actions/pr-tester@v1
+        with:
+          install-command: ":"
+          test-command: bun test
+          coverage-command: "printf 'All files | 100 | 100 | 100 | 100 |\\n'"
+          upload-coverage: "false"
+
+  report:
+    name: Report
+    needs: [qlty, tester]
+    if: ${{ always() }}
+    uses: ./.github/workflows/pr-report.yml
+    with:
+      quality_checks: ${{ needs.qlty.outputs.checks }}
+      tester_checks: ${{ needs.tester.outputs.checks }}

@@ -1,0 +1,245 @@
+name: PR Quality
+
+on:
+  workflow_call:
+    inputs:
+      runtime:
+        description: 'Runtime to set up: bun | node | go | python'
+        required: false
+        type: string
+        default: 'bun'
+      runtime_version:
+        description: 'Runtime version to install e.g. 1.3.14 (bun), 20 (node), 1.22 (go), or 3.12 (python) — defaults to a pinned version per runtime when empty (go instead reads go.mod)'
+        required: false
+        type: string
+        default: ''
+      package_manager:
+        description: 'Package manager to use when runtime is node: npm | yarn | pnpm'
+        required: false
+        type: string
+        default: 'npm'
+      python_package_manager:
+        description: 'Python package manager: auto | uv | pip (auto selects uv when uv.lock exists, otherwise pip)'
+        required: false
+        type: string
+        default: 'auto'
+      install_command:
+        description: 'Override the dependency install command (defaults based on runtime/package_manager)'
+        required: false
+        type: string
+        default: ''
+      prepare_command:
+        description: 'Optional command to prepare system dependencies or services before dependency installation'
+        required: false
+        type: string
+        default: ''
+      cleanup_command:
+        description: 'Optional cleanup command that always runs at the end of the job'
+        required: false
+        type: string
+        default: ''
+      checkout_submodules:
+        description: 'Whether checkout should fetch Git submodules'
+        required: false
+        type: boolean
+        default: false
+      runner:
+        description: 'runs-on label/group for the job, e.g. a self-hosted runner'
+        required: false
+        type: string
+        default: 'ubuntu-latest'
+      qlty_scan_scope:
+        description: 'diff scans only new/changed code vs the PR base; all scans the whole repo'
+        required: false
+        type: string
+        default: 'diff'
+      qlty_fail_level:
+        description: 'Minimum Qlty issue severity that fails the check: note | fmt | low | medium | high — leave empty to use Qlty''s own default'
+        required: false
+        type: string
+        default: ''
+      sarif_upload:
+        description: 'Upload the Qlty SARIF report to GitHub code scanning (caller workflow must grant security-events: write)'
+        required: false
+        type: boolean
+        default: true
+    secrets:
+      checkout_token:
+        description: 'Optional token for private submodules; defaults to github.token'
+        required: false
+    outputs:
+      checks:
+        description: 'JSON array of this workflow''s check results, for pr-report.yml to aggregate'
+        value: ${{ jobs.quality.outputs.checks }}
+      result:
+        description: 'Job result: pass | fail'
+        value: ${{ jobs.quality.outputs.result }}
+
+permissions:
+  contents: read
+  security-events: write
+
+concurrency:
+  group: pr-quality-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Analyze
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 30
+    outputs:
+      checks: ${{ steps.checks.outputs.json }}
+      result: ${{ steps.set-result.outputs.result }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          submodules: ${{ inputs.checkout_submodules }}
+          token: ${{ secrets.checkout_token || github.token }}
+
+      - name: Resolve configuration
+        id: config
+        uses: dvgamerr-app/workflow-pr-quality-gate/.github/actions/resolve-runtime-config@v1
+        with:
+          mode: quality
+          runtime: ${{ inputs.runtime }}
+          package-manager: ${{ inputs.package_manager }}
+          python-package-manager: ${{ inputs.python_package_manager }}
+          install-command: ${{ inputs.install_command }}
+          qlty-scan-scope: ${{ inputs.qlty_scan_scope }}
+          qlty-fail-level: ${{ inputs.qlty_fail_level }}
+          pr-base-sha: ${{ github.event.pull_request.base.sha }}
+
+      - name: Set up Bun
+        if: ${{ inputs.runtime == 'bun' }}
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ inputs.runtime_version || '1.3.14' }}
+
+      - name: Set up Node.js
+        if: ${{ inputs.runtime == 'node' }}
+        uses: actions/setup-node@v5
+        with:
+          node-version: ${{ inputs.runtime_version || '20' }}
+          cache: ${{ inputs.package_manager }}
+
+      - name: Set up Go (from go.mod)
+        if: ${{ inputs.runtime == 'go' && inputs.runtime_version == '' }}
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Set up Go (pinned version)
+        if: ${{ inputs.runtime == 'go' && inputs.runtime_version != '' }}
+        uses: actions/setup-go@v6
+        with:
+          go-version: ${{ inputs.runtime_version }}
+
+      - name: Set up Python
+        if: ${{ inputs.runtime == 'python' }}
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ inputs.runtime_version || '3.12' }}
+
+      - name: Set up uv
+        if: ${{ inputs.runtime == 'python' && steps.config.outputs.python_package_manager == 'uv' }}
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Prepare environment
+        if: ${{ inputs.prepare_command != '' }}
+        run: ${{ inputs.prepare_command }}
+
+      - name: Install dependencies
+        run: ${{ steps.config.outputs.install }}
+
+      - name: Install Qlty
+        uses: qltysh/qlty-action/install@v2
+
+      - name: Prepare shared Semgrep rules
+        uses: dvgamerr-app/workflow-pr-quality-gate/.github/actions/prepare-semgrep@v1
+
+      - name: Validate Qlty configuration
+        run: qlty config validate
+
+      - name: Run Qlty check (lint + security/SAST plugins)
+        id: qlty
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: dvgamerr-app/workflow-pr-quality-gate/.github/actions/run-check@v1
+        with:
+          name: Qlty check
+          command: qlty check ${{ steps.config.outputs.qlty_scope }} --no-progress ${{ steps.config.outputs.qlty_fail_level }}
+          output-file: qlty-check.txt
+          write-summary: "true"
+
+      - name: Generate Qlty SARIF report
+        id: qlty-sarif
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        shell: bash
+        run: qlty check ${{ steps.config.outputs.qlty_scope }} --no-progress --sarif > qlty-check.sarif.json
+
+      - name: Upload Qlty SARIF to code scanning
+        if: ${{ !cancelled() && inputs.sarif_upload && github.event.pull_request.head.repo.full_name == github.repository }}
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: qlty-check.sarif.json
+
+      - name: Run Qlty smells (duplication + complexity)
+        id: qlty-smells
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: dvgamerr-app/workflow-pr-quality-gate/.github/actions/run-check@v1
+        with:
+          name: Qlty smells
+          command: qlty smells ${{ steps.config.outputs.qlty_scope }}
+          output-file: qlty-smells.txt
+          write-summary: "true"
+
+      - name: Run Qlty metrics
+        id: qlty-metrics
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: dvgamerr-app/workflow-pr-quality-gate/.github/actions/run-check@v1
+        with:
+          name: Qlty metrics
+          command: qlty metrics ${{ steps.config.outputs.qlty_scope }}
+          output-file: qlty-metrics.txt
+          write-summary: "true"
+
+      - name: Build checks summary
+        id: checks
+        if: ${{ always() }}
+        uses: dvgamerr-app/workflow-pr-quality-gate/.github/actions/build-checks@v1
+        with:
+          mode: quality
+          qlty-outcome: ${{ steps.qlty.outcome }}
+          smells-outcome: ${{ steps.qlty-smells.outcome }}
+          metrics-outcome: ${{ steps.qlty-metrics.outcome }}
+
+      - name: Enforce PR quality gate
+        id: gate
+        if: ${{ always() }}
+        uses: dvgamerr-app/workflow-pr-quality-gate/.github/actions/enforce-quality-gate@v1
+        with:
+          checks: ${{ steps.checks.outputs.json }}
+
+      - name: Clean up environment
+        if: ${{ always() && inputs.cleanup_command != '' }}
+        run: ${{ inputs.cleanup_command }}
+
+      - name: Set result
+        id: set-result
+        if: always()
+        run: |
+          if [ "${{ steps.gate.outcome }}" == "success" ]; then
+            echo "result=pass" >> "$GITHUB_OUTPUT"
+          else
+            echo "result=fail" >> "$GITHUB_OUTPUT"
+          fi

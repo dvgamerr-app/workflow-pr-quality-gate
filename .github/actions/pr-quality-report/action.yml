@@ -1,0 +1,37 @@
+name: PR Quality Report
+description: Posts or updates a single PR comment summarizing a set of quality checks.
+
+inputs:
+  checks:
+    description: >
+      JSON array of check results, e.g.
+      [{"name":"ESLint","outcome":"success","output":"...","fix":"Run `bun run lint --fix`"}]
+    required: true
+  title:
+    description: Report title
+    required: false
+    default: "PR Quality Gate"
+  marker:
+    description: Hidden marker used to find and update this bot's existing comment instead of creating duplicates
+    required: false
+    default: "<!-- pr-quality-report -->"
+  github-token:
+    description: Token used to read/write the PR comment
+    required: false
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Upsert PR quality report comment
+      uses: actions/github-script@v9
+      env:
+        CHECKS_JSON: ${{ inputs.checks }}
+        REPORT_TITLE: ${{ inputs.title }}
+        REPORT_MARKER: ${{ inputs.marker }}
+        REPORT_SCRIPT: ${{ github.action_path }}/../../../scripts/pr-quality-report.js
+      with:
+        github-token: ${{ inputs.github-token }}
+        script: |
+          const { run } = require(process.env.REPORT_SCRIPT);
+          await run({ github, context });

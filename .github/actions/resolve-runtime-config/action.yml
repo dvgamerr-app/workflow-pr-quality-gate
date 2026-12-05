@@ -1,0 +1,105 @@
+name: Resolve Runtime Configuration
+description: Resolves install, lint, test, coverage, and Qlty defaults for reusable workflows.
+
+inputs:
+  mode:
+    description: Workflow mode to resolve (linter, quality, or tester)
+    required: true
+  runtime:
+    description: Runtime name
+    required: true
+  package-manager:
+    description: Node.js package manager
+    required: false
+    default: npm
+  python-package-manager:
+    description: Python package manager
+    required: false
+    default: auto
+  install-command:
+    description: Install command override
+    required: false
+    default: ""
+  lint-command:
+    description: Lint command override
+    required: false
+    default: ""
+  format-command:
+    description: Format command override
+    required: false
+    default: ""
+  test-command:
+    description: Test command override
+    required: false
+    default: ""
+  coverage-command:
+    description: Coverage command override
+    required: false
+    default: ""
+  coverage-path:
+    description: Coverage artifact path override
+    required: false
+    default: ""
+  qlty-scan-scope:
+    description: Qlty scan scope
+    required: false
+    default: diff
+  qlty-fail-level:
+    description: Qlty fail level
+    required: false
+    default: ""
+  pr-base-sha:
+    description: Pull request base SHA
+    required: false
+    default: ""
+
+outputs:
+  install:
+    description: Resolved dependency installation command
+    value: ${{ steps.resolve.outputs.install }}
+  lint:
+    description: Resolved lint command
+    value: ${{ steps.resolve.outputs.lint }}
+  format:
+    description: Resolved format command
+    value: ${{ steps.resolve.outputs.format }}
+  test:
+    description: Resolved test command
+    value: ${{ steps.resolve.outputs.test }}
+  coverage:
+    description: Resolved coverage command
+    value: ${{ steps.resolve.outputs.coverage }}
+  coverage_path:
+    description: Resolved coverage artifact path
+    value: ${{ steps.resolve.outputs.coverage_path }}
+  python_package_manager:
+    description: Resolved Python package manager
+    value: ${{ steps.resolve.outputs.python_package_manager }}
+  qlty_scope:
+    description: Resolved Qlty scope argument
+    value: ${{ steps.resolve.outputs.qlty_scope }}
+  qlty_fail_level:
+    description: Resolved Qlty fail-level argument
+    value: ${{ steps.resolve.outputs.qlty_fail_level }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve runtime defaults
+      id: resolve
+      shell: bash
+      env:
+        CONFIG_MODE: ${{ inputs.mode }}
+        INPUT_RUNTIME: ${{ inputs.runtime }}
+        INPUT_PACKAGE_MANAGER: ${{ inputs.package-manager }}
+        INPUT_PYTHON_PACKAGE_MANAGER: ${{ inputs.python-package-manager }}
+        INPUT_INSTALL_COMMAND: ${{ inputs.install-command }}
+        INPUT_LINT_COMMAND: ${{ inputs.lint-command }}
+        INPUT_FORMAT_COMMAND: ${{ inputs.format-command }}
+        INPUT_TEST_COMMAND: ${{ inputs.test-command }}
+        INPUT_COVERAGE_COMMAND: ${{ inputs.coverage-command }}
+        INPUT_COVERAGE_PATH: ${{ inputs.coverage-path }}
+        INPUT_QLTY_SCAN_SCOPE: ${{ inputs.qlty-scan-scope }}
+        INPUT_QLTY_FAIL_LEVEL: ${{ inputs.qlty-fail-level }}
+        PR_BASE_SHA: ${{ inputs.pr-base-sha }}
+      run: bash "$GITHUB_ACTION_PATH/../../../scripts/resolve-runtime-config.sh"

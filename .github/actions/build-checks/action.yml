@@ -1,0 +1,57 @@
+name: Build Checks
+description: Builds normalized linter, quality, or tester check JSON.
+
+inputs:
+  mode:
+    description: Check group to build (linter, quality, or tester)
+    required: true
+  lint-outcome:
+    description: Lint step outcome
+    required: false
+    default: skipped
+  format-outcome:
+    description: Format step outcome
+    required: false
+    default: skipped
+  qlty-outcome:
+    description: Qlty check step outcome
+    required: false
+    default: skipped
+  smells-outcome:
+    description: Qlty smells step outcome
+    required: false
+    default: skipped
+  metrics-outcome:
+    description: Qlty metrics step outcome
+    required: false
+    default: skipped
+  test-outcome:
+    description: Test step outcome
+    required: false
+    default: skipped
+  coverage-outcome:
+    description: Coverage step outcome
+    required: false
+    default: skipped
+
+outputs:
+  json:
+    description: Normalized check JSON array
+    value: ${{ steps.build.outputs.json }}
+
+runs:
+  using: composite
+  steps:
+    - name: Build check JSON
+      id: build
+      shell: bash
+      env:
+        CHECKS_MODE: ${{ inputs.mode }}
+        LINT_OUTCOME: ${{ inputs.lint-outcome }}
+        FORMAT_OUTCOME: ${{ inputs.format-outcome }}
+        QLTY_OUTCOME: ${{ inputs.qlty-outcome }}
+        SMELLS_OUTCOME: ${{ inputs.smells-outcome }}
+        METRICS_OUTCOME: ${{ inputs.metrics-outcome }}
+        TEST_OUTCOME: ${{ inputs.test-outcome }}
+        COVERAGE_OUTCOME: ${{ inputs.coverage-outcome }}
+      run: bash "$GITHUB_ACTION_PATH/../../../scripts/build-checks.sh"

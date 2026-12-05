@@ -1,0 +1,9 @@
+name: Prepare Semgrep rules
+description: Copies the shared Semgrep rules into the workspace as .semgrep.yaml unless the repository already has one.
+
+runs:
+  using: composite
+  steps:
+    - name: Install shared Semgrep rules
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../../../scripts/prepare-semgrep.sh"

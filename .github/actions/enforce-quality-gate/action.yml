@@ -1,0 +1,16 @@
+name: Enforce Quality Gate
+description: Fails the step (blocking merge on a required check) if any provided check did not succeed.
+
+inputs:
+  checks:
+    description: 'JSON array of check results, e.g. [{"name":"ESLint","outcome":"success"}]'
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Evaluate checks
+      shell: bash
+      env:
+        CHECKS_JSON: ${{ inputs.checks }}
+      run: bash "$GITHUB_ACTION_PATH/../../../scripts/enforce-quality-gate.sh"

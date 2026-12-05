@@ -1,0 +1,34 @@
+name: Run Quality Check
+description: Runs a command, captures its output to a file, and optionally appends a section to the job summary.
+
+inputs:
+  name:
+    description: Label used as the step-summary section header
+    required: true
+  command:
+    description: Shell command to execute
+    required: true
+  output-file:
+    description: Path to write the command's combined stdout/stderr to
+    required: true
+  write-summary:
+    description: Append a summary section to GITHUB_STEP_SUMMARY
+    required: false
+    default: "false"
+  summary-pattern:
+    description: Only include output from the first line matching this regex onward in the summary; if unset, the full output is included
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Run command
+      shell: bash
+      env:
+        CHECK_NAME: ${{ inputs.name }}
+        CHECK_COMMAND: ${{ inputs.command }}
+        OUTPUT_FILE: ${{ inputs.output-file }}
+        WRITE_SUMMARY: ${{ inputs.write-summary }}
+        SUMMARY_PATTERN: ${{ inputs.summary-pattern }}
+      run: bash "$GITHUB_ACTION_PATH/../../../scripts/run-check.sh"
